@@ -1,13 +1,11 @@
 node_modules
-.next
-out
+client/node_modules
+client/dist
+server/node_modules
 .env*
-!.env.example
-public/uploads/
-npm-debug.log*
+!server/.env.example
 *.log
 *.pem
 *.key
 .DS_Store
 coverage
-tsconfig.tsbuildinfo

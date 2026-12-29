@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+body {
+  font-family: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  background-color: #f6f1e7;
+  color: #171412;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: "Fraunces", Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.paper-grain {
+  background-image: radial-gradient(rgba(23, 20, 18, 0.045) 1px, transparent 0);
+  background-size: 16px 16px;
+}
+
+.ticket-edge {
+  mask-image: linear-gradient(to bottom, black calc(100% - 8px), transparent 100%),
+    repeating-linear-gradient(
+      -45deg,
+      black 0 6px,
+      transparent 6px 12px
+    );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
