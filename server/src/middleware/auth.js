@@ -107,13 +107,22 @@ export function verifySameOrigin(req, res, next) {
   if (!origin) return next();
   const allowed = process.env.CLIENT_URL || "http://localhost:5173";
   try {
-    if (new URL(origin).origin !== new URL(allowed).origin) {
-      return res.status(403).json({ error: "Cross-origin request blocked" });
+    const reqOrigin = new URL(origin);
+    const allowedOrigin = new URL(allowed);
+    if (reqOrigin.origin === allowedOrigin.origin) return next();
+    // In local development, allow LAN IP access from mobile phones on the same Wi-Fi
+    if (
+      process.env.NODE_ENV !== "production" &&
+      (reqOrigin.hostname === "localhost" ||
+        reqOrigin.hostname === "127.0.0.1" ||
+        /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(reqOrigin.hostname))
+    ) {
+      return next();
     }
+    return res.status(403).json({ error: "Cross-origin request blocked" });
   } catch {
     return res.status(403).json({ error: "Invalid origin header" });
   }
-  next();
 }
 
 export async function assertHotelOperational(hotelId, mode = "write") {

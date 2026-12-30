@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch, formatMoney, ORDER_STATUS_FLOW } from "../lib/api";
 import { createCustomerSocket } from "../lib/socket";
 import {
+  ArrowLeft,
   Bell,
   CheckCircle2,
+  Copy,
   CreditCard,
   Minus,
   Plus,
+  Printer,
+  QrCode,
   Receipt,
   Search,
   ShoppingBag,
@@ -17,6 +21,15 @@ import {
 
 export function CustomerTablePage() {
   const { qrToken } = useParams();
+  const navigate = useNavigate();
+
+  function handleBack() {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate("/");
+    }
+  }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [hotel, setHotel] = useState(null);
@@ -32,6 +45,8 @@ export function CustomerTablePage() {
   const [vegOnly, setVegOnly] = useState(false);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [billOpen, setBillOpen] = useState(false);
+  const [qrPayModal, setQrPayModal] = useState(null);
   const [activeItemModal, setActiveItemModal] = useState(null);
   const [modalVariant, setModalVariant] = useState(null);
   const [modalAddons, setModalAddons] = useState([]);
@@ -136,61 +151,12 @@ export function CustomerTablePage() {
       return;
     }
 
-    if (paymentMethod === "razorpay" && data.order?.id) {
-      await startRazorpayPayment(data.order.id);
-    }
-
     setCart([]);
     setCartOpen(false);
+    setQrPayModal(null);
     await loadMenu();
     showToast(`Order #${data.order.orderNumber} placed!`);
     setPlacingOrder(false);
-  }
-
-  async function startRazorpayPayment(orderId) {
-    if (!session) return;
-    const { ok, data } = await apiFetch("/api/public/payments/create-order", {
-      method: "POST",
-      body: JSON.stringify({ qrToken, sessionToken: session.token, orderId }),
-    });
-    if (!ok) {
-      showToast(data.error || "Could not start online payment.");
-      return;
-    }
-
-    if (!window.Razorpay) {
-      await new Promise((resolve, reject) => {
-        const s = document.createElement("script");
-        s.src = "https://checkout.razorpay.com/v1/checkout.js";
-        s.onload = resolve;
-        s.onerror = reject;
-        document.body.appendChild(s);
-      });
-    }
-
-    const rzp = new window.Razorpay({
-      key: data.keyId,
-      amount: data.amountPaise,
-      currency: data.currency,
-      name: hotel?.name || "Restaurant",
-      description: "Table Food Order",
-      order_id: data.razorpayOrderId,
-      handler: async (response) => {
-        await apiFetch("/api/public/payments/verify", {
-          method: "POST",
-          body: JSON.stringify({
-            qrToken,
-            orderId,
-            razorpayOrderId: response.razorpay_order_id,
-            razorpayPaymentId: response.razorpay_payment_id,
-            razorpaySignature: response.razorpay_signature,
-          }),
-        });
-        await loadMenu();
-        showToast("Payment successful!");
-      },
-    });
-    rzp.open();
   }
 
   async function callStaff(callType) {
@@ -225,28 +191,12 @@ export function CustomerTablePage() {
           <UtensilsCrossed className="h-10 w-10 text-[#B08D57] mx-auto mb-3" />
           <h1 className="font-semibold text-lg">Menu Unavailable</h1>
           <p className="text-sm text-[#171412]/70 mt-1">{error}</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!sessionOpen) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-sm rounded-2xl bg-white p-6 text-center border border-[#171412]/15">
-          <UtensilsCrossed className="h-10 w-10 text-[#C8432B] mx-auto mb-3" />
-          <h1 className="font-semibold text-lg">
-            {hotel?.name} — {table?.name}
-          </h1>
-          <p className="text-sm text-[#171412]/70 mt-2">
-            This table is not open yet. Ask your waiter to open your table session so you can order.
-          </p>
-          <button
-            onClick={loadMenu}
-            className="mt-4 rounded-lg bg-[#C8432B] px-4 py-2 text-sm font-semibold text-white"
+          <Link
+            to="/"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#171412] px-4 py-2 text-xs font-semibold text-[#F6F1E7]"
           >
-            Refresh
-          </button>
+            ← Back to Home
+          </Link>
         </div>
       </div>
     );
@@ -257,10 +207,35 @@ export function CustomerTablePage() {
   return (
     <div className="min-h-screen bg-[#F6F1E7] pb-28">
       <header className="sticky top-0 z-20 bg-white border-b border-[#171412]/15 px-4 py-3">
+        {hotel?.coverImageUrl && (
+          <div className="max-w-2xl mx-auto mb-3 overflow-hidden rounded-xl h-28">
+            <img src={hotel.coverImageUrl} alt={hotel.name} className="w-full h-full object-cover" />
+          </div>
+        )}
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
-          <div>
-            <h1 className="font-editorial font-bold text-lg leading-tight">{hotel?.name}</h1>
-            <p className="text-xs font-medium text-[#C8432B]">{table?.name} • Live Table</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Go back"
+              title="Back"
+              className="inline-flex items-center justify-center rounded-lg border border-[#171412]/20 p-1.5 text-[#171412] hover:bg-[#EFE8DA] shrink-0"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            {hotel?.logoUrl && (
+              <img src={hotel.logoUrl} alt={hotel.name} className="h-10 w-10 rounded-lg object-cover shrink-0" />
+            )}
+            <div className="min-w-0">
+              <h1 className="font-editorial font-bold text-lg leading-tight truncate">{hotel?.name}</h1>
+              <p className="text-xs font-medium text-[#C8432B]">
+                {table?.name} • Live Table
+                {hotel?.openingHours ? ` • ${hotel.openingHours}–${hotel.closingHours}` : ""}
+              </p>
+              {hotel?.description && (
+                <p className="text-[11px] text-[#171412]/60 line-clamp-1">{hotel.description}</p>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -270,7 +245,7 @@ export function CustomerTablePage() {
               <Bell className="h-3.5 w-3.5 text-[#B08D57]" /> Waiter
             </button>
             <button
-              onClick={() => callStaff("bill")}
+              onClick={() => setBillOpen(true)}
               className="inline-flex items-center gap-1 rounded-lg border border-[#171412]/20 px-2.5 py-1.5 text-xs font-medium"
             >
               <Receipt className="h-3.5 w-3.5 text-[#C8432B]" /> Bill
@@ -323,9 +298,31 @@ export function CustomerTablePage() {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 pt-4 space-y-6">
+        {(selectedCat !== "all" || search || vegOnly) && (
+          <button
+            onClick={() => {
+              setSelectedCat("all");
+              setSearch("");
+              setVegOnly(false);
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8432B]"
+          >
+            ← Back to Full Menu
+          </button>
+        )}
+
         {orders.length > 0 && (
           <section className="rounded-2xl bg-white border border-[#171412]/15 p-4 space-y-3">
-            <h2 className="text-sm font-bold">Your Table Orders</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold">Your Table Orders</h2>
+              <button
+                type="button"
+                onClick={() => setBillOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#171412] px-3 py-1.5 text-xs font-semibold text-[#F6F1E7]"
+              >
+                <Receipt className="h-3.5 w-3.5 text-[#B08D57]" /> View Bill
+              </button>
+            </div>
             {orders.map((ord) => (
               <div key={ord.id} className="rounded-xl bg-[#F6F1E7] p-3 border border-[#171412]/10">
                 <div className="flex items-center justify-between text-xs font-semibold">
@@ -376,15 +373,15 @@ export function CustomerTablePage() {
           {filteredItems.map((item) => (
             <div key={item.id} className="flex gap-3 rounded-2xl bg-white p-3.5 border border-[#171412]/15">
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   <span
-                    className={`inline-block h-3 w-3 rounded-sm border ${
+                    className={`inline-block h-3 w-3 mt-1 shrink-0 rounded-sm border ${
                       item.dietary === "veg" || item.dietary === "vegan"
                         ? "border-emerald-600 bg-emerald-600"
                         : "border-[#C8432B] bg-[#C8432B]"
                     }`}
                   />
-                  <h3 className="font-semibold text-sm truncate">{item.name}</h3>
+                  <h3 className="font-semibold text-sm break-words leading-snug">{item.name}</h3>
                 </div>
                 {item.description && (
                   <p className="text-xs text-[#171412]/65 mt-1 line-clamp-2">{item.description}</p>
@@ -439,8 +436,17 @@ export function CustomerTablePage() {
       {activeItemModal && (
         <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold">{activeItemModal.name}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveItemModal(null)}
+                  className="rounded-lg border border-[#171412]/15 px-2.5 py-1 text-xs font-semibold shrink-0"
+                >
+                  ← Back
+                </button>
+                <h3 className="font-bold truncate">{activeItemModal.name}</h3>
+              </div>
               <button onClick={() => setActiveItemModal(null)}><X className="h-5 w-5" /></button>
             </div>
             {activeItemModal.variants?.length > 0 && (
@@ -512,6 +518,12 @@ export function CustomerTablePage() {
         <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between">
+              <button
+                onClick={() => setCartOpen(false)}
+                className="text-xs font-semibold text-[#C8432B]"
+              >
+                ← Back to Menu
+              </button>
               <h3 className="font-bold">Your Cart ({table?.name})</h3>
               <button onClick={() => setCartOpen(false)}><X className="h-5 w-5" /></button>
             </div>
@@ -543,20 +555,218 @@ export function CustomerTablePage() {
               <button
                 disabled={placingOrder}
                 onClick={() => placeOrder("counter")}
-                className="w-full rounded-lg bg-[#171412] py-3 text-sm font-semibold text-[#F6F1E7] disabled:opacity-60"
+                className="w-full rounded-lg bg-[#171412] py-3 text-sm font-semibold text-[#F6F1E7] disabled:opacity-50"
               >
                 {placingOrder ? "Placing Order..." : "Place Order (Pay at Counter)"}
               </button>
-              {hotel?.onlinePaymentEnabled && (
+              <button
+                disabled={placingOrder}
+                onClick={() => placeOrder("cash")}
+                className="w-full rounded-lg border border-[#171412]/30 py-2.5 text-sm font-semibold text-[#171412] disabled:opacity-50"
+              >
+                Place Order (Pay Cash)
+              </button>
+              {hotel?.qrPaymentEnabled && (hotel?.paymentQrUrl || hotel?.upiId) && (
                 <button
                   disabled={placingOrder}
-                  onClick={() => placeOrder("razorpay")}
-                  className="w-full rounded-lg bg-[#C8432B] py-3 text-sm font-semibold text-white disabled:opacity-60"
+                  onClick={() => setQrPayModal({ mode: "cart", amountPaise: cartSubtotal })}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#C8432B] py-3 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  Place &amp; Pay Online
+                  <QrCode className="h-4 w-4" /> Pay via Cafe QR / UPI
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Digital Tax Bill Modal */}
+      {billOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="no-print flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold">Table Bill</h3>
+              <button onClick={() => setBillOpen(false)}><X className="h-5 w-5" /></button>
+            </div>
+
+            {(() => {
+              const billableOrders = orders.filter((o) => !["rejected", "cancelled"].includes(o.status));
+              if (billableOrders.length === 0) {
+                return (
+                  <p className="text-sm text-[#171412]/60 text-center py-6">
+                    No active orders on this table yet. Add dishes to place an order first.
+                  </p>
+                );
+              }
+              const subtotal = billableOrders.reduce((s, o) => s + (o.subtotalPaise || 0), 0);
+              const tax = billableOrders.reduce((s, o) => s + (o.taxPaise || 0), 0);
+              const service = billableOrders.reduce((s, o) => s + (o.serviceChargePaise || 0), 0);
+              const discount = billableOrders.reduce((s, o) => s + (o.discountPaise || 0), 0);
+              const grandTotal = billableOrders.reduce((s, o) => s + (o.totalPaise || 0), 0);
+              const unpaidOrders = billableOrders.filter((o) => o.paymentStatus !== "paid");
+
+              return (
+                <div className="space-y-4 text-sm">
+                  <div className="text-center border-b pb-3">
+                    {hotel?.logoUrl && (
+                      <img src={hotel.logoUrl} alt={hotel.name} className="h-12 w-12 mx-auto rounded-lg object-cover mb-2" />
+                    )}
+                    <h4 className="font-editorial text-xl font-bold">{hotel?.name}</h4>
+                    {hotel?.address && <p className="text-xs text-[#171412]/70">{hotel.address}</p>}
+                    {hotel?.phone && <p className="text-xs text-[#171412]/70">{hotel.phone}</p>}
+                    <p className="text-xs font-semibold text-[#C8432B] mt-1">{table?.name}</p>
+                  </div>
+
+                  <div className="space-y-1.5 border-b pb-3">
+                    {billableOrders.map((ord) =>
+                      ord.items?.map((it) => (
+                        <div key={it._id || it.id} className="flex justify-between text-xs">
+                          <span>
+                            {it.quantity}x {it.itemName}
+                            {it.variantName ? ` (${it.variantName})` : ""}
+                          </span>
+                          <span className="font-mono-num">{formatMoney(it.lineTotalPaise, currency)}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span>Subtotal</span>
+                      <span className="font-mono-num">{formatMoney(subtotal, currency)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>GST / Tax ({hotel?.taxPercent ?? 0}%)</span>
+                      <span className="font-mono-num">{formatMoney(tax, currency)}</span>
+                    </div>
+                    {service > 0 && (
+                      <div className="flex justify-between">
+                        <span>Service Charge ({hotel?.serviceChargePercent ?? 0}%)</span>
+                        <span className="font-mono-num">{formatMoney(service, currency)}</span>
+                      </div>
+                    )}
+                    {discount > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Discount</span>
+                        <span className="font-mono-num">-{formatMoney(discount, currency)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-bold text-base pt-2 border-t">
+                      <span>Total Payable</span>
+                      <span className="font-mono-num">{formatMoney(grandTotal, currency)}</span>
+                    </div>
+                    <p className="text-xs text-[#171412]/65 pt-1">
+                      Status: {unpaidOrders.length === 0 ? "PAID" : `${unpaidOrders.length} order(s) pending payment`}
+                    </p>
+                  </div>
+
+                  <div className="no-print grid grid-cols-1 gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#171412] py-2.5 text-xs font-semibold text-white"
+                    >
+                      <Printer className="h-4 w-4" /> Print / Save Digital Bill
+                    </button>
+                    {hotel?.qrPaymentEnabled && (hotel?.paymentQrUrl || hotel?.upiId) && unpaidOrders.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const unpaidTotal = unpaidOrders.reduce((s, o) => s + (o.totalPaise || 0), 0);
+                          setBillOpen(false);
+                          setQrPayModal({ mode: "bill", amountPaise: unpaidTotal });
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#C8432B] py-2.5 text-xs font-semibold text-white"
+                      >
+                        <QrCode className="h-4 w-4" /> Pay via Cafe QR / UPI
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        callStaff("bill");
+                        setBillOpen(false);
+                      }}
+                      className="w-full rounded-lg border border-[#171412]/25 py-2.5 text-xs font-semibold text-[#171412]"
+                    >
+                      Request Paper Bill from Waiter
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* Cafe Direct Payment QR Modal */}
+      {qrPayModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-4 text-center">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold">Pay {hotel?.name}</h3>
+              <button onClick={() => setQrPayModal(null)}><X className="h-5 w-5" /></button>
+            </div>
+            <p className="text-xs text-[#171412]/70">
+              Scan this cafe QR with GPay, PhonePe, Paytm, or any UPI app.
+            </p>
+            {hotel?.paymentQrUrl && (
+              <img
+                src={hotel.paymentQrUrl}
+                alt="Cafe Payment QR"
+                className="mx-auto h-52 w-52 rounded-xl object-contain border border-[#171412]/15 p-2 bg-white"
+              />
+            )}
+            <p className="font-mono-num text-lg font-bold text-[#C8432B]">
+              Amount: {formatMoney(qrPayModal.amountPaise, currency)}
+            </p>
+            {hotel?.upiId && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between rounded-lg bg-[#F6F1E7] px-3 py-2 text-xs">
+                  <span className="font-mono-num truncate">{hotel.upiId}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(hotel.upiId);
+                      showToast("UPI ID copied!");
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-[#C8432B] shrink-0"
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy
+                  </button>
+                </div>
+                <a
+                  href={`upi://pay?pa=${encodeURIComponent(hotel.upiId)}&pn=${encodeURIComponent(
+                    hotel.name || "Cafe"
+                  )}&am=${(qrPayModal.amountPaise / 100).toFixed(2)}&cu=INR`}
+                  className="block w-full rounded-lg border border-[#171412]/25 py-2 text-xs font-semibold text-[#171412]"
+                >
+                  Open UPI App
+                </a>
+              </div>
+            )}
+            {qrPayModal.mode === "cart" ? (
+              <button
+                type="button"
+                disabled={placingOrder}
+                onClick={() => placeOrder("qr")}
+                className="w-full rounded-lg bg-[#171412] py-3 text-sm font-semibold text-[#F6F1E7] disabled:opacity-50"
+              >
+                {placingOrder ? "Placing Order..." : "I Have Paid — Place Order"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setQrPayModal(null);
+                  showToast("Thank you! Staff will confirm your payment.");
+                }}
+                className="w-full rounded-lg bg-[#171412] py-3 text-sm font-semibold text-[#F6F1E7]"
+              >
+                Done
+              </button>
+            )}
           </div>
         </div>
       )}

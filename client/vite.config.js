@@ -8,6 +8,7 @@ export default defineConfig({
     entries: ["index.html", "src/components/HeroEditorial3D.jsx", "src/App.jsx"],
   },
   server: {
+    host: true,
     port: 5173,
     proxy: {
       "/api": {

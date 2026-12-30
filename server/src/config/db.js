@@ -16,7 +16,17 @@ export async function connectDB() {
     return mongoose.connection;
   }
 
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, {
+    serverSelectionTimeoutMS: 10000,
+    socketTimeoutMS: 45000,
+    maxPoolSize: 10,
+    retryReads: true,
+    retryWrites: true,
+  });
+
+  mongoose.connection.on("error", (err) => {
+    console.error("MongoDB connection error (auto-recovering):", err.message);
+  });
   gridFsBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
     bucketName: "menu_images",
   });

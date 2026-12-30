@@ -22,7 +22,7 @@ import {
 } from "../models/index.js";
 import { emitToHotel } from "../sockets/index.js";
 import { decryptSecret } from "../utils/encryption.js";
-import { calculateOrderTotals, optionalPhoneSchema } from "../utils/helpers.js";
+import { calculateOrderTotals, generateSecureToken, optionalPhoneSchema } from "../utils/helpers.js";
 
 const router = express.Router();
 
@@ -53,9 +53,11 @@ router.get("/menu/:qrToken", async (req, res) => {
     return res.status(403).json({ error: "This restaurant is currently not accepting online orders." });
   }
 
-  const [hotel, session, categories, items, variants, addons] = await Promise.all([
+  const [hotel, existingSession, categories, items, variants, addons] = await Promise.all([
     Hotel.findById(table.hotelId)
-      .select("name currency taxPercent serviceChargePercent onlinePaymentEnabled")
+      .select(
+        "name logoUrl coverImageUrl description address phone openingHours closingHours isAcceptingOrders currency taxPercent serviceChargePercent onlinePaymentEnabled"
+      )
       .lean(),
     TableSession.findOne({
       tableId: table._id,
@@ -67,6 +69,18 @@ router.get("/menu/:qrToken", async (req, res) => {
     MenuVariant.find({ hotelId: table.hotelId, isAvailable: true }).lean(),
     MenuAddon.find({ hotelId: table.hotelId, isAvailable: true }).lean(),
   ]);
+
+  let session = existingSession;
+  if (!session) {
+    const created = await TableSession.create({
+      hotelId: table.hotelId,
+      tableId: table._id,
+      sessionToken: generateSecureToken(24),
+      status: "open",
+    });
+    session = created.toObject();
+    emitToHotel(table.hotelId, "session:updated", { tableId: String(table._id), status: "open" });
+  }
 
   let orders = [];
   if (session) {
@@ -111,7 +125,7 @@ router.post("/orders", orderLimiter, async (req, res) => {
     .object({
       qrToken: z.string().min(16).max(128),
       sessionToken: z.string().min(16).max(128),
-      paymentMethod: z.enum(["counter", "razorpay"]).default("counter"),
+      paymentMethod: z.enum(["counter", "cash", "qr", "razorpay"]).default("counter"),
       customerNotes: z.string().max(300).optional(),
       items: z
         .array(
@@ -142,20 +156,33 @@ router.post("/orders", orderLimiter, async (req, res) => {
     return res.status(403).json({ error: err.message });
   }
 
-  const session = await TableSession.findOne({
+  let session = await TableSession.findOne({
     tableId: table._id,
     hotelId: table.hotelId,
-    sessionToken: parsed.data.sessionToken,
     status: { $in: ["open", "bill_requested"] },
   }).lean();
+
   if (!session) {
-    return res.status(403).json({ error: "Table session is closed. Ask staff to open your table first." });
+    const created = await TableSession.create({
+      hotelId: table.hotelId,
+      tableId: table._id,
+      sessionToken: generateSecureToken(24),
+      status: "open",
+    });
+    session = created.toObject();
+    emitToHotel(table.hotelId, "session:updated", { tableId: String(table._id), status: "open" });
   }
 
   const hotel = await Hotel.findById(table.hotelId).lean();
   if (!hotel) return res.status(404).json({ error: "Hotel not found" });
+  if (hotel.isAcceptingOrders === false) {
+    return res.status(403).json({ error: "Restaurant is currently not accepting new orders." });
+  }
   if (parsed.data.paymentMethod === "razorpay" && !hotel.onlinePaymentEnabled) {
     return res.status(400).json({ error: "Online payment is not enabled for this hotel." });
+  }
+  if (parsed.data.paymentMethod === "qr" && !hotel.qrPaymentEnabled) {
+    return res.status(400).json({ error: "Direct QR payment is not enabled for this hotel." });
   }
 
   const itemIds = [...new Set(parsed.data.items.map((i) => i.itemId))];
@@ -265,12 +292,24 @@ router.post("/waiter-call", orderLimiter, async (req, res) => {
   });
   if (!session) return res.status(403).json({ error: "Table session is closed." });
 
-  const call = await WaiterCall.create({
+  let call = await WaiterCall.findOne({
     hotelId: table.hotelId,
     tableId: table._id,
     sessionId: session._id,
     callType: parsed.data.callType,
+    acknowledgedAt: null,
   });
+  if (!call) {
+    call = await WaiterCall.create({
+      hotelId: table.hotelId,
+      tableId: table._id,
+      sessionId: session._id,
+      callType: parsed.data.callType,
+    });
+  } else {
+    call.createdAt = new Date();
+    await call.save();
+  }
 
   if (parsed.data.callType === "bill") {
     session.status = "bill_requested";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch, APP_NAME, isValidPhoneNumber, sanitizePhoneInput } from "../lib/api";
-import { CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 
 export function RegisterPage() {
   const navigate = useNavigate();
@@ -45,6 +45,12 @@ export function RegisterPage() {
       </Link>
 
       <div className="w-full max-w-md rounded-2xl bg-white p-8 border border-[#171412]/15 shadow-sm">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8432B] hover:underline mb-4"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Home
+        </Link>
         <h1 className="font-editorial text-2xl font-bold">Start Your 14-Day Free Trial</h1>
         <p className="text-sm text-[#171412]/70 mt-1 mb-6">
           No credit card required. Set up your QR menu and tables in minutes.

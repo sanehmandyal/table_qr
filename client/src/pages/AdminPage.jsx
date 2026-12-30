@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiFetch, formatMoney } from "../lib/api";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { ArrowLeft, LogOut, ShieldCheck } from "lucide-react";
 
 export function AdminPage() {
   const navigate = useNavigate();
@@ -47,10 +47,20 @@ export function AdminPage() {
 
   return (
     <div className="min-h-screen bg-[#F6F1E7] text-[#171412]">
-      <header className="bg-[#171412] text-[#F6F1E7] px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-[#B08D57]" />
-          <h1 className="font-editorial font-bold text-lg">Super Admin Console (2FA Verified)</h1>
+      <header className="bg-[#171412] text-[#F6F1E7] px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            to="/"
+            aria-label="Go back"
+            title="Back"
+            className="inline-flex items-center justify-center rounded-lg bg-white/10 p-2 text-white hover:bg-white/20 shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck className="h-5 w-5 text-[#B08D57] shrink-0" />
+            <h1 className="font-editorial font-bold text-base sm:text-lg truncate">Super Admin Console (2FA Verified)</h1>
+          </div>
         </div>
         <button
           onClick={logout}

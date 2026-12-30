@@ -16,7 +16,17 @@ function parseCookies(cookieHeader = "") {
 export function initSocketServer(httpServer) {
   const io = new Server(httpServer, {
     cors: {
-      origin: process.env.CLIENT_URL || "http://localhost:5173",
+      origin: (origin, cb) => {
+        const allowed = process.env.CLIENT_URL || "http://localhost:5173";
+        if (!origin || origin === allowed) return cb(null, true);
+        if (
+          process.env.NODE_ENV !== "production" &&
+          /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)
+        ) {
+          return cb(null, true);
+        }
+        cb(new Error("Not allowed by CORS"));
+      },
       credentials: true,
     },
   });

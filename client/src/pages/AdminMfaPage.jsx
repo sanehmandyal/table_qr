@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "../lib/api";
-import { ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export function AdminMfaPage() {
   const navigate = useNavigate();
@@ -40,6 +40,12 @@ export function AdminMfaPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F6F1E7] px-4">
       <div className="w-full max-w-md rounded-2xl bg-white p-8 border border-[#171412]/15 shadow-sm">
+        <Link
+          to="/login"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8432B] hover:underline mb-4"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Sign In
+        </Link>
         <div className="flex items-center gap-2 text-[#171412] font-semibold mb-2">
           <ShieldCheck className="h-5 w-5 text-[#C8432B]" />
           <h1>Super Admin Two-Factor Authentication</h1>

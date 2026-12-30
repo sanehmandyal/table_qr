@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
+html,
 body {
   font-family: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
   background-color: #f6f1e7;
   color: #171412;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 .font-editorial {

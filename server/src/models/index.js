@@ -25,7 +25,17 @@ const hotelSchema = new Schema(
     email: { type: String, required: true },
     phone: { type: String, default: null },
     address: { type: String, default: null },
+    websiteUrl: { type: String, default: null },
+    openingHours: { type: String, default: "09:00" },
+    closingHours: { type: String, default: "23:00" },
+    description: { type: String, default: null },
+    timezone: { type: String, default: "Asia/Kolkata" },
+    isAcceptingOrders: { type: Boolean, default: true },
     logoUrl: { type: String, default: null },
+    coverImageUrl: { type: String, default: null },
+    paymentQrUrl: { type: String, default: null },
+    upiId: { type: String, default: "" },
+    qrPaymentEnabled: { type: Boolean, default: false },
     currency: { type: String, default: "INR" },
     taxPercent: { type: Number, default: 5, min: 0, max: 100 },
     serviceChargePercent: { type: Number, default: 0, min: 0, max: 100 },
@@ -37,9 +47,15 @@ const hotelSchema = new Schema(
 const hotelStaffSchema = new Schema(
   {
     hotelId: { type: Schema.Types.ObjectId, ref: "Hotel", default: null, index: true },
-    role: { type: String, enum: ["super_admin", "hotel_manager", "kitchen_staff"], required: true },
+    role: {
+      type: String,
+      enum: ["super_admin", "restaurant_admin", "hotel_manager", "manager", "waiter", "kitchen_staff"],
+      required: true,
+    },
     fullName: { type: String, required: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    phone: { type: String, default: "" },
+    monthlySalaryPaise: { type: Number, default: 0, min: 0 },
     passwordHash: { type: String, required: true },
     isActive: { type: Boolean, default: true },
     mfaSecretEnc: { type: String, default: null },
@@ -80,6 +96,8 @@ const diningTableSchema = new Schema(
   {
     hotelId: { type: Schema.Types.ObjectId, ref: "Hotel", required: true, index: true },
     name: { type: String, required: true },
+    tableNumber: { type: String, default: "" },
+    capacity: { type: Number, default: 4, min: 1, max: 50 },
     qrToken: { type: String, required: true, unique: true },
     isActive: { type: Boolean, default: true },
   },
@@ -121,6 +139,9 @@ const menuItemSchema = new Schema(
     basePricePaise: { type: Number, required: true, min: 0 },
     dietary: { type: String, enum: ["veg", "non_veg", "vegan", "egg"], default: "veg" },
     imageUrl: { type: String, default: null },
+    prepTimeMinutes: { type: Number, default: 15, min: 1, max: 180 },
+    isPopular: { type: Boolean, default: false },
+    isRecommended: { type: Boolean, default: false },
     isAvailable: { type: Boolean, default: true },
     sortOrder: { type: Number, default: 0 },
   },
@@ -149,17 +170,19 @@ const orderSchema = new Schema(
     tableId: { type: Schema.Types.ObjectId, ref: "DiningTable", required: true },
     sessionId: { type: Schema.Types.ObjectId, ref: "TableSession", required: true, index: true },
     orderNumber: { type: Number, required: true },
+    invoiceNumber: { type: String, default: null },
     status: {
       type: String,
-      enum: ["received", "accepted", "preparing", "ready", "served", "rejected", "cancelled"],
+      enum: ["received", "accepted", "preparing", "ready", "served", "completed", "rejected", "cancelled"],
       default: "received",
     },
     rejectionReason: { type: String, default: null },
     subtotalPaise: { type: Number, required: true, min: 0 },
     taxPaise: { type: Number, required: true, min: 0 },
     serviceChargePaise: { type: Number, default: 0, min: 0 },
+    discountPaise: { type: Number, default: 0, min: 0 },
     totalPaise: { type: Number, required: true, min: 0 },
-    paymentMethod: { type: String, enum: ["counter", "razorpay"], default: "counter" },
+    paymentMethod: { type: String, enum: ["counter", "cash", "qr", "razorpay"], default: "counter" },
     paymentStatus: { type: String, enum: ["pending", "paid", "failed", "refunded"], default: "pending" },
     customerNotes: { type: String, default: null },
   },
@@ -241,6 +264,55 @@ const counterSchema = new Schema({
   seq: { type: Number, default: 0 },
 });
 
+const staffTaskSchema = new Schema(
+  {
+    hotelId: { type: Schema.Types.ObjectId, ref: "Hotel", required: true, index: true },
+    staffId: { type: Schema.Types.ObjectId, ref: "HotelStaff", required: true, index: true },
+    title: { type: String, required: true },
+    description: { type: String, default: "" },
+    priority: { type: String, enum: ["low", "medium", "high"], default: "medium" },
+    dueDate: { type: Date, default: null },
+    status: { type: String, enum: ["pending", "in_progress", "completed"], default: "pending" },
+    assignedBy: { type: Schema.Types.ObjectId, ref: "HotelStaff", default: null },
+  },
+  { timestamps: true }
+);
+
+const staffAttendanceSchema = new Schema(
+  {
+    hotelId: { type: Schema.Types.ObjectId, ref: "Hotel", required: true, index: true },
+    staffId: { type: Schema.Types.ObjectId, ref: "HotelStaff", required: true, index: true },
+    date: { type: String, required: true },
+    status: { type: String, enum: ["present", "absent", "half_day", "leave"], required: true },
+    notes: { type: String, default: "" },
+    markedBy: { type: Schema.Types.ObjectId, ref: "HotelStaff", default: null },
+  },
+  { timestamps: true }
+);
+staffAttendanceSchema.index({ hotelId: 1, staffId: 1, date: 1 }, { unique: true });
+
+const staffSalarySchema = new Schema(
+  {
+    hotelId: { type: Schema.Types.ObjectId, ref: "Hotel", required: true, index: true },
+    staffId: { type: Schema.Types.ObjectId, ref: "HotelStaff", required: true, index: true },
+    month: { type: String, required: true },
+    baseSalaryPaise: { type: Number, required: true, min: 0 },
+    workingDays: { type: Number, default: 30, min: 1 },
+    presentDays: { type: Number, default: 0, min: 0 },
+    halfDays: { type: Number, default: 0, min: 0 },
+    absentDays: { type: Number, default: 0, min: 0 },
+    leaveDays: { type: Number, default: 0, min: 0 },
+    bonusPaise: { type: Number, default: 0, min: 0 },
+    deductionPaise: { type: Number, default: 0, min: 0 },
+    netPayPaise: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ["generated", "paid"], default: "generated" },
+    paidAt: { type: Date, default: null },
+    notes: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+staffSalarySchema.index({ hotelId: 1, staffId: 1, month: 1 }, { unique: true });
+
 export const SubscriptionPlan =
   mongoose.models.SubscriptionPlan || mongoose.model("SubscriptionPlan", subscriptionPlanSchema);
 export const Hotel = mongoose.models.Hotel || mongoose.model("Hotel", hotelSchema);
@@ -272,6 +344,12 @@ export const AuditLog = mongoose.models.AuditLog || mongoose.model("AuditLog", a
 export const ContactInquiry =
   mongoose.models.ContactInquiry || mongoose.model("ContactInquiry", contactInquirySchema);
 export const Counter = mongoose.models.Counter || mongoose.model("Counter", counterSchema);
+export const StaffTask =
+  mongoose.models.StaffTask || mongoose.model("StaffTask", staffTaskSchema);
+export const StaffAttendance =
+  mongoose.models.StaffAttendance || mongoose.model("StaffAttendance", staffAttendanceSchema);
+export const StaffSalary =
+  mongoose.models.StaffSalary || mongoose.model("StaffSalary", staffSalarySchema);
 
 export async function nextHotelOrderNumber(hotelId) {
   const doc = await Counter.findOneAndUpdate(

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiFetch, formatMoney } from "../lib/api";
 import { createStaffSocket } from "../lib/socket";
-import { Bell, Check, LogOut, Printer, RefreshCw, Volume2 } from "lucide-react";
+import { ArrowLeft, Bell, Check, LayoutDashboard, LogOut, Menu, Printer, RefreshCw, Volume2, X } from "lucide-react";
 
 function playChime() {
   try {
@@ -28,6 +28,8 @@ export function KitchenPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [calls, setCalls] = useState([]);
+  const [viewMode, setViewMode] = useState("active");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [printOrder, setPrintOrder] = useState(null);
   const [connected, setConnected] = useState(false);
@@ -105,6 +107,10 @@ export function KitchenPage() {
   const activeOrders = orders.filter((o) =>
     ["received", "accepted", "preparing", "ready"].includes(o.status)
   );
+  const completedOrders = orders.filter((o) =>
+    ["served", "completed"].includes(o.status)
+  );
+  const displayedOrders = viewMode === "active" ? activeOrders : completedOrders;
 
   const nextAction = {
     received: { label: "Accept Order", next: "accepted", color: "bg-blue-600 hover:bg-blue-700" },
@@ -114,68 +120,152 @@ export function KitchenPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#171412] text-[#F6F1E7]">
-      <header className="no-print flex flex-wrap items-center justify-between gap-3 bg-black/40 px-6 py-4 border-b border-white/10">
-        <div className="flex items-center gap-3">
-          <h1 className="font-editorial text-2xl font-bold">Kitchen Display</h1>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              connected ? "bg-emerald-900/60 text-emerald-300" : "bg-rose-900/60 text-rose-300"
-            }`}
-          >
-            {connected ? "Socket.IO Live" : "Reconnecting..."}
-          </span>
+    <div className="min-h-screen bg-[#171412] text-[#F6F1E7] overflow-x-hidden">
+      <header className="no-print bg-black/40 border-b border-white/10">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              aria-label="Kitchen menu"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="md:hidden rounded-lg bg-white/10 p-2 text-white shrink-0"
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+            <h1 className="font-editorial text-lg sm:text-2xl font-bold truncate">
+              <span className="sm:hidden">Kitchen</span>
+              <span className="hidden sm:inline">Kitchen Display</span>
+            </h1>
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                connected ? "bg-emerald-900/60 text-emerald-300" : "bg-rose-900/60 text-rose-300"
+              }`}
+            >
+              <span className="sm:hidden">{connected ? "● Live" : "● Offline"}</span>
+              <span className="hidden sm:inline">{connected ? "Socket.IO Live" : "Reconnecting..."}</span>
+            </span>
+          </div>
+
+          <div className="hidden md:flex items-center gap-3">
+            <div className="inline-flex rounded-lg bg-white/10 p-1 text-xs font-semibold">
+              <button
+                onClick={() => setViewMode("active")}
+                className={`px-3 py-1.5 rounded ${viewMode === "active" ? "bg-[#C8432B] text-white" : "text-white/70"}`}
+              >
+                Active ({activeOrders.length})
+              </button>
+              <button
+                onClick={() => setViewMode("completed")}
+                className={`px-3 py-1.5 rounded ${viewMode === "completed" ? "bg-emerald-600 text-white" : "text-white/70"}`}
+              >
+                Completed ({completedOrders.length})
+              </button>
+            </div>
+            <button
+              onClick={() => {
+                setSoundEnabled((s) => !s);
+                playChime();
+              }}
+              className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold"
+            >
+              <Volume2 className="h-4 w-4 text-[#B08D57]" />
+              {soundEnabled ? "Sound On" : "Sound Off"}
+            </button>
+            <button
+              onClick={() => fetchOrders()}
+              className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold"
+            >
+              <RefreshCw className="h-4 w-4" /> Sync
+            </button>
+            <Link
+              to="/dashboard"
+              className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold"
+            >
+              <LayoutDashboard className="h-4 w-4" /> Dashboard
+            </Link>
+            <button
+              onClick={logout}
+              className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-rose-300"
+            >
+              <LogOut className="h-4 w-4" /> Sign Out
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              setSoundEnabled((s) => !s);
-              playChime();
-            }}
-            className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold"
-          >
-            <Volume2 className="h-4 w-4 text-[#B08D57]" />
-            {soundEnabled ? "Sound On" : "Sound Off"}
-          </button>
-          <button
-            onClick={() => fetchOrders()}
-            className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold"
-          >
-            <RefreshCw className="h-4 w-4" /> Sync
-          </button>
-          <button
-            onClick={logout}
-            className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-rose-300"
-          >
-            <LogOut className="h-4 w-4" /> Sign Out
-          </button>
-        </div>
+        {menuOpen && (
+          <div className="md:hidden border-t border-white/10 px-4 py-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  setViewMode("active");
+                  setMenuOpen(false);
+                }}
+                className={`py-2 rounded-lg text-xs font-semibold ${viewMode === "active" ? "bg-[#C8432B]" : "bg-white/10"}`}
+              >
+                Active ({activeOrders.length})
+              </button>
+              <button
+                onClick={() => {
+                  setViewMode("completed");
+                  setMenuOpen(false);
+                }}
+                className={`py-2 rounded-lg text-xs font-semibold ${viewMode === "completed" ? "bg-emerald-600" : "bg-white/10"}`}
+              >
+                Completed ({completedOrders.length})
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  setSoundEnabled((s) => !s);
+                  playChime();
+                }}
+                className="py-2 rounded-lg bg-white/10 text-xs font-semibold"
+              >
+                {soundEnabled ? "Sound On" : "Sound Off"}
+              </button>
+              <button onClick={() => fetchOrders()} className="py-2 rounded-lg bg-white/10 text-xs font-semibold">
+                Sync Orders
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                to="/dashboard"
+                className="inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-white/10 text-xs font-semibold"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to Dashboard
+              </Link>
+              <button onClick={logout} className="py-2 rounded-lg bg-rose-900/60 text-xs font-semibold text-rose-200">
+                Sign Out
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {calls.length > 0 && (
-        <div className="no-print bg-[#C8432B] text-white px-6 py-3 flex flex-wrap gap-3 items-center">
-          <Bell className="h-5 w-5 shrink-0" />
+        <div className="no-print bg-[#C8432B] text-white px-4 sm:px-6 py-2.5 flex flex-wrap gap-2 items-center">
+          <Bell className="h-4 w-4 shrink-0" />
           {calls.map((c) => (
             <button
               key={c.id}
               onClick={() => ackCall(c.id)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#171412] text-white px-4 py-2 text-sm font-bold"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#171412] text-white px-3 py-1.5 text-xs sm:text-sm font-bold"
             >
               {c.table?.name}: {c.callType === "bill" ? "Bill Requested" : "Calling Waiter"}
-              <Check className="h-4 w-4 text-emerald-400" />
+              <Check className="h-4 w-4 text-emerald-400 shrink-0" />
             </button>
           ))}
         </div>
       )}
 
       <main className="no-print p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {activeOrders.length === 0 ? (
+        {displayedOrders.length === 0 ? (
           <div className="col-span-full text-center py-20 text-white/50 text-xl">
-            No active kitchen orders right now.
+            {viewMode === "active" ? "No active kitchen orders right now." : "No completed orders yet."}
           </div>
         ) : (
-          activeOrders.map((order) => {
+          displayedOrders.map((order) => {
             const action = nextAction[order.status];
             return (
               <div

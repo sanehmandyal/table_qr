@@ -8,6 +8,7 @@ import {
 } from "../middleware/auth.js";
 import {
   DiningTable,
+  Hotel,
   Order,
   OrderItem,
   TableSession,
@@ -19,16 +20,23 @@ import { generateSecureToken, writeAuditLog } from "../utils/helpers.js";
 const router = express.Router();
 
 const VALID_TRANSITIONS = {
-  received: ["accepted", "rejected", "cancelled"],
-  accepted: ["preparing", "rejected", "cancelled"],
+  received: ["accepted", "preparing", "rejected", "cancelled"],
+  accepted: ["preparing", "ready", "rejected", "cancelled"],
   preparing: ["ready", "cancelled"],
-  ready: ["served"],
-  served: [],
+  ready: ["served", "completed"],
+  served: ["completed"],
+  completed: [],
   rejected: [],
   cancelled: [],
 };
 
-router.use(requireAuth, requireHotelScope, requireRole(["hotel_manager", "kitchen_staff"]));
+const MANAGER_ROLES = ["restaurant_admin", "hotel_manager", "manager"];
+
+router.use(
+  requireAuth,
+  requireHotelScope,
+  requireRole(["restaurant_admin", "hotel_manager", "manager", "waiter", "kitchen_staff"])
+);
 
 router.get("/orders", async (req, res) => {
   const filter = { hotelId: req.hotelId };
@@ -70,9 +78,13 @@ router.patch("/orders/:id", async (req, res) => {
     await assertHotelOperational(req.hotelId, "write");
     const parsed = z
       .object({
-        status: z.enum(["accepted", "preparing", "ready", "served", "rejected", "cancelled"]).optional(),
+        status: z
+          .enum(["accepted", "preparing", "ready", "served", "completed", "rejected", "cancelled"])
+          .optional(),
         rejectionReason: z.string().max(250).optional(),
         paymentStatus: z.enum(["pending", "paid", "refunded"]).optional(),
+        paymentMethod: z.enum(["counter", "cash", "razorpay"]).optional(),
+        discountPaise: z.number().int().min(0).max(10_000_000).optional(),
         acknowledgeCallId: z.string().min(1).optional(),
       })
       .safeParse(req.body);
@@ -97,8 +109,8 @@ router.patch("/orders/:id", async (req, res) => {
           error: `Cannot change status from ${existing.status} to ${parsed.data.status}`,
         });
       }
-      if (parsed.data.status === "rejected" && req.user.role !== "hotel_manager") {
-        return res.status(403).json({ error: "Only Hotel Manager can reject orders." });
+      if (parsed.data.status === "rejected" && !MANAGER_ROLES.includes(req.user.role)) {
+        return res.status(403).json({ error: "Only Manager/Admin can reject orders." });
       }
       if (parsed.data.status === "rejected" && !parsed.data.rejectionReason?.trim()) {
         return res.status(400).json({ error: "Rejection reason is required." });
@@ -110,10 +122,23 @@ router.patch("/orders/:id", async (req, res) => {
     }
 
     if (parsed.data.paymentStatus) {
-      if (req.user.role !== "hotel_manager") {
-        return res.status(403).json({ error: "Only Hotel Manager can update payment status." });
+      if (!MANAGER_ROLES.includes(req.user.role) && req.user.role !== "waiter") {
+        return res.status(403).json({ error: "Only Manager or Waiter can update payment status." });
       }
       existing.paymentStatus = parsed.data.paymentStatus;
+    }
+    if (parsed.data.paymentMethod) {
+      existing.paymentMethod = parsed.data.paymentMethod;
+    }
+    if (parsed.data.discountPaise !== undefined) {
+      if (!MANAGER_ROLES.includes(req.user.role)) {
+        return res.status(403).json({ error: "Only Manager can apply discounts." });
+      }
+      existing.discountPaise = parsed.data.discountPaise;
+      existing.totalPaise = Math.max(
+        0,
+        existing.subtotalPaise + existing.taxPaise + (existing.serviceChargePaise || 0) - parsed.data.discountPaise
+      );
     }
 
     await existing.save();
@@ -185,6 +210,26 @@ router.post("/sessions", async (req, res) => {
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
+});
+
+router.get("/orders/:id/invoice", async (req, res) => {
+  const order = await Order.findOne({ _id: req.params.id, hotelId: req.hotelId }).lean();
+  if (!order) return res.status(404).json({ error: "Order not found" });
+
+  const [hotel, table, items] = await Promise.all([
+    Hotel.findById(req.hotelId).lean(),
+    DiningTable.findById(order.tableId).lean(),
+    OrderItem.find({ orderId: order._id, hotelId: req.hotelId }).lean(),
+  ]);
+
+  const invoiceNumber = order.invoiceNumber || `INV-${String(order.orderNumber).padStart(4, "0")}`;
+  res.json({
+    invoiceNumber,
+    order: { ...order, id: String(order._id) },
+    hotel,
+    table: table ? { name: table.name, tableNumber: table.tableNumber } : { name: "Table" },
+    items,
+  });
 });
 
 export default router;

@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.js",
-    "start": "node src/index.js",
-    "migrate": "node src/scripts/migrateData.js",
+    "dev": "node --use-system-ca --watch src/index.js",
+    "start": "node --use-system-ca src/index.js",
+    "migrate": "node --use-system-ca src/scripts/migrateData.js",
     "test": "vitest run"
   },
   "dependencies": {

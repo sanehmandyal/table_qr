@@ -1,7 +1,8 @@
-import { Component, Suspense, lazy } from "react";
+import { Component, Suspense, lazy, useState } from "react";
 import { Link } from "react-router-dom";
 import { APP_NAME } from "../lib/api";
 import { ContactForm } from "../components/ContactForm";
+import { Menu, X } from "lucide-react";
 
 const HeroEditorial3D = lazy(() =>
   import("../components/HeroEditorial3D").then((m) => ({ default: m.HeroEditorial3D }))
@@ -31,6 +32,8 @@ class HeroErrorBoundary extends Component {
 }
 
 export function LandingPage() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-[#F6F1E7] text-[#171412] paper-grain selection:bg-[#C8432B] selection:text-[#F6F1E7]">
       <header className="border-b border-[#171412]/15 bg-[#F6F1E7]/95 backdrop-blur-sm sticky top-0 z-40">
@@ -49,9 +52,12 @@ export function LandingPage() {
             <a href="#contact" className="hover:text-[#C8432B] transition-colors">
               Book Demo
             </a>
+            <Link to="/privacy" className="hover:text-[#C8432B] transition-colors">
+              Privacy
+            </Link>
           </nav>
 
-          <div className="flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-4">
             <Link to="/login" className="text-sm font-semibold text-[#171412]/80 hover:text-[#171412]">
               Sign In
             </Link>
@@ -62,7 +68,60 @@ export function LandingPage() {
               Start Free Trial
             </Link>
           </div>
+
+          {/* Mobile Hamburger Button */}
+          <button
+            type="button"
+            aria-label="Toggle navigation menu"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="md:hidden inline-flex items-center justify-center rounded-lg border border-[#171412]/20 p-2 text-[#171412]"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
+
+        {/* Mobile Hamburger Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-[#171412]/15 bg-[#F6F1E7] px-4 py-4 space-y-3">
+            <a
+              href="#pricing"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm font-medium border-b border-[#171412]/10"
+            >
+              Pricing
+            </a>
+            <a
+              href="#contact"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm font-medium border-b border-[#171412]/10"
+            >
+              Book Demo
+            </a>
+            <Link
+              to="/privacy"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm font-medium border-b border-[#171412]/10"
+            >
+              Privacy Policy
+            </Link>
+            <div className="flex flex-col gap-2 pt-2">
+              <Link
+                to="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-full text-center rounded-lg border border-[#171412]/25 py-2.5 text-sm font-semibold"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-full text-center rounded-lg bg-[#C8432B] py-2.5 text-sm font-semibold text-[#F6F1E7]"
+              >
+                Start Free Trial
+              </Link>
+            </div>
+          </div>
+        )}
       </header>
 
       <main>

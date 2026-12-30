@@ -24,7 +24,17 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
     cors({
-      origin: process.env.CLIENT_URL || "http://localhost:5173",
+      origin: (origin, cb) => {
+        const allowed = process.env.CLIENT_URL || "http://localhost:5173";
+        if (!origin || origin === allowed) return cb(null, true);
+        if (
+          process.env.NODE_ENV !== "production" &&
+          /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)
+        ) {
+          return cb(null, true);
+        }
+        cb(new Error("Not allowed by CORS"));
+      },
       credentials: true,
     })
   );
@@ -73,6 +83,13 @@ export function createApp() {
 
 const isDirectRun = process.argv[1]?.endsWith("index.js");
 if (isDirectRun) {
+  process.on("unhandledRejection", (err) => {
+    console.error("Unhandled Rejection (kept alive):", err?.message || err);
+  });
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught Exception (kept alive):", err?.message || err);
+  });
+
   const port = Number(process.env.PORT || 5000);
   const app = createApp();
   const httpServer = http.createServer(app);
