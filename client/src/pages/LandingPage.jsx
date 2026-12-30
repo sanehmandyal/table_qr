@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Component, Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import { APP_NAME } from "../lib/api";
 import { ContactForm } from "../components/ContactForm";
@@ -6,6 +6,29 @@ import { ContactForm } from "../components/ContactForm";
 const HeroEditorial3D = lazy(() =>
   import("../components/HeroEditorial3D").then((m) => ({ default: m.HeroEditorial3D }))
 );
+
+class HeroErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-[400px] sm:h-[460px] w-full rounded-2xl border border-[#171412]/15 bg-[#EDE5D5] p-8 flex flex-col justify-center items-center text-center">
+          <p className="font-editorial text-2xl font-semibold">Table 04 • Brass QR Stand</p>
+          <p className="text-sm text-[#171412]/70 mt-2">
+            Scan at the table. Orders reach your kitchen instantly.
+          </p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export function LandingPage() {
   return (
@@ -94,13 +117,15 @@ export function LandingPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <Suspense
-                fallback={
-                  <div className="h-[400px] sm:h-[460px] w-full rounded-2xl border border-[#171412]/15 bg-[#EDE5D5] animate-pulse" />
-                }
-              >
-                <HeroEditorial3D />
-              </Suspense>
+              <HeroErrorBoundary>
+                <Suspense
+                  fallback={
+                    <div className="h-[400px] sm:h-[460px] w-full rounded-2xl border border-[#171412]/15 bg-[#EDE5D5] animate-pulse" />
+                  }
+                >
+                  <HeroEditorial3D />
+                </Suspense>
+              </HeroErrorBoundary>
             </div>
           </div>
         </section>

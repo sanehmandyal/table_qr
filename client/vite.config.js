@@ -4,6 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    entries: ["index.html", "src/components/HeroEditorial3D.jsx", "src/App.jsx"],
+  },
   server: {
     port: 5173,
     proxy: {

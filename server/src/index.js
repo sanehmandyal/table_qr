@@ -7,7 +7,7 @@ import cookieParser from "cookie-parser";
 import mongoSanitize from "express-mongo-sanitize";
 
 import { connectDB, isMongoConfigured } from "./config/db.js";
-import { verifySameOrigin } from "./middleware/auth.js";
+import { requireDb, verifySameOrigin } from "./middleware/auth.js";
 import { initSocketServer } from "./sockets/index.js";
 
 import authRoutes from "./routes/auth.js";
@@ -56,12 +56,12 @@ export function createApp() {
   // CSRF same-origin protection for browser APIs
   app.use("/api", verifySameOrigin);
 
-  app.use("/api/auth", authRoutes);
-  app.use("/api/admin", adminRoutes);
-  app.use("/api/manager", managerRoutes);
-  app.use("/api/staff", staffRoutes);
-  app.use("/api/public", publicRoutes);
-  app.use("/api/files", fileRoutes);
+  app.use("/api/auth", requireDb, authRoutes);
+  app.use("/api/admin", requireDb, adminRoutes);
+  app.use("/api/manager", requireDb, managerRoutes);
+  app.use("/api/staff", requireDb, staffRoutes);
+  app.use("/api/public", requireDb, publicRoutes);
+  app.use("/api/files", requireDb, fileRoutes);
 
   app.use((err, _req, res, _next) => {
     console.error("Unhandled server error:", err);

@@ -1,5 +1,25 @@
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import { connectDB, isMongoConfigured } from "../config/db.js";
 import { Hotel, HotelStaff, HotelSubscription, SubscriptionPlan } from "../models/index.js";
+
+export async function requireDb(_req, res, next) {
+  if (!isMongoConfigured()) {
+    return res.status(503).json({
+      error: "Database not configured. Please add your MONGODB_URI to server/.env.",
+    });
+  }
+  if (mongoose.connection.readyState !== 1) {
+    try {
+      await connectDB();
+    } catch {
+      return res.status(503).json({
+        error: "MongoDB Atlas unreachable. Add your current IP in Atlas Network Access and try again.",
+      });
+    }
+  }
+  next();
+}
 
 export const SESSION_COOKIE_NAME = "tabletap_session";
 
